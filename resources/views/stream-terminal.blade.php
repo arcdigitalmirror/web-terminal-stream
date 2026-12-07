@@ -284,6 +284,8 @@
                     $wire.connect().then(() => this.scheduleFit()).catch(() => {});
 
                     if (this.terminal) {
+                        // Reset the VT parser, screen and scrollback before the new shell sends output.
+                        this.terminal.write('\x18\x1bc\x1b[3J');
                         socket.send(JSON.stringify({
                             type: 'resize',
                             cols: this.terminal.cols,
