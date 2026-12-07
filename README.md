@@ -847,7 +847,7 @@ Nothing changes in your code: `->ssh(...)`, `->local()` and the standalone `@liv
 
 ```php
 // Before                                   After
-$component->connectionConfig;            // $component->connectionConfig()
+$component->connectionConfig;            // app(ConnectionVault::class)->get($component->connectionRef)
 $props['connectionConfig'];              // app(ConnectionVault::class)->get($props['connectionRef'])
 ```
 

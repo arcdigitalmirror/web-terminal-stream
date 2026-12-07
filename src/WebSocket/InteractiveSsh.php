@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace MWGuerra\WebTerminalStream\WebSocket;
 
-use phpseclib3\Common\Functions\Strings;
-use phpseclib3\Net\SSH2;
+use phpseclib4\Common\Functions\Strings;
+use phpseclib4\Net\SSH2;
 
 /**
  * SSH2 with live PTY resizing.
@@ -17,6 +17,14 @@ use phpseclib3\Net\SSH2;
  */
 class InteractiveSsh extends SSH2
 {
+    public function readShellPacket(float $seconds): string|bool
+    {
+        // v4 accepts fractional deadlines at the packet layer, but only whole seconds in setTimeout().
+        $this->curTimeout = $seconds;
+
+        return $this->get_channel_packet(self::CHANNEL_SHELL);
+    }
+
     /**
      * Resize the remote PTY of the open shell channel.
      */

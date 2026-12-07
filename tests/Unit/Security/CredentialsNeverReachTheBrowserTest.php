@@ -60,7 +60,7 @@ describe('credentials never reach the browser', function () {
 
         // The point of the vault is custody, not amnesia: the server side must
         // still resolve the exact config it was given.
-        expect($component->instance()->connectionConfig())->toBe(sshConfigWithSecrets());
+        expect(app(\MWGuerra\WebTerminalStream\Security\ConnectionVault::class)->get($component->get("connectionRef")))->toBe(sshConfigWithSecrets());
     });
 
     it('keeps EVERY dashboard source out of the HTML, including unopened ones', function () {

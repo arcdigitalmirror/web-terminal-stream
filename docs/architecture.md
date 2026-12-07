@@ -25,7 +25,7 @@ This is why `terminal-stream:serve` must run inside the same application (same `
 
 ## 1. Mount and boot
 
-`Schemas\Components\WebTerminalStream` (or `Livewire\TerminalBuilder`) mounts the `Livewire\StreamTerminal` component with `#[Locked]` props: `connectionConfig`, appearance settings, `scripts`, and the logging overrides. The Blade view (`resources/views/stream-terminal.blade.php`) is one large Alpine component. For multi-pane layouts, `Schemas\Components\TerminalGrid` (a Filament Grid subclass) composes N `WebTerminalStream` panes into a flush CSS grid — it only configures the panes (frameless/square corners/behavior/height) and container CSS variables; each pane still follows the exact data path described here.
+`Schemas\Components\WebTerminalStream` (or `Livewire\TerminalBuilder`) mounts the `Livewire\StreamTerminal` component with `#[Locked]` props: `connectionRef`, appearance settings, `scripts`, and the logging overrides. The Blade view (`resources/views/stream-terminal.blade.php`) is one large Alpine component. For multi-pane layouts, `Schemas\Components\TerminalGrid` (a Filament Grid subclass) composes N `WebTerminalStream` panes into a flush CSS grid — it only configures the panes (frameless/square corners/behavior/height) and container CSS variables; each pane still follows the exact data path described here.
 
 On `init()` the Alpine component:
 
@@ -64,7 +64,7 @@ On the server side, `ReactPhpWebSocketServer::handleHandshake()`:
 The bridge pairs one WebSocket client with one shell:
 
 - **Local** (`ConnectionType::Local`): `proc_open("setsid {shell} -il", ...)` with `['pty']` descriptors, `TERM=xterm-256color`, cwd from the connection config's `working_directory` (falling back to `stream.working_directory`, then `getcwd()`), and the config's `environment` merged over the server env. Output pipes are set non-blocking.
-- **SSH** (`ConnectionType::SSH`): phpseclib3 `SSH2` login (password or private key + optional passphrase), then an explicit `CHANNEL_SHELL` open. After the handshake the timeout is dropped to 0.01s so reads are effectively non-blocking inside the event loop (`setTimeout(0)` in phpseclib means "block forever", not "non-blocking").
+- **SSH** (`ConnectionType::SSH`): phpseclib 4 authenticates with a password or private key and opens the interactive channel with `openShell()`. Packet reads use a 10 ms deadline when polling and 1 ms when the socket is already readable.
 
 `write()` sends browser bytes to the PTY/SSH channel. `read()` drains whatever is buffered. `resize(cols, rows)` uses `stty` on the child's PTY device plus `SIGWINCH` for local, `setWindowSize()` for SSH. `terminate()` SIGTERMs then SIGKILLs the local process group, or disconnects the SSH channel.
 

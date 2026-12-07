@@ -9,9 +9,8 @@ use MWGuerra\WebTerminalStream\Data\ConnectionConfig;
 use MWGuerra\WebTerminalStream\Enums\ConnectionType;
 use MWGuerra\WebTerminalStream\Security\HostKeyVerificationException;
 use MWGuerra\WebTerminalStream\Security\SshHostKeyVerifier;
-use phpseclib3\Crypt\PublicKeyLoader;
-use phpseclib3\Exception\TimeoutException;
-use phpseclib3\Net\SSH2;
+use phpseclib4\Crypt\PublicKeyLoader;
+use phpseclib4\Exception\TimeoutException;
 
 class TerminalPtyBridge
 {
@@ -30,6 +29,8 @@ class TerminalPtyBridge
     private array $pipes = [];
 
     private ?object $sshShell = null;
+
+    private float $sshReadTimeout = 0.01;
 
     public function __construct(
         ConnectionConfig $config,
@@ -118,7 +119,7 @@ class TerminalPtyBridge
         // session (and its credentials) is exposed to a man-in-the-middle.
         // getServerPublicHostKey() forces the handshake and returns the key.
         $hostKey = $ssh->getServerPublicHostKey();
-        if ($hostKey === false) {
+        if ($hostKey === null) {
             throw new HostKeyVerificationException(
                 "Could not read the SSH server host key for {$this->config->host}."
             );
@@ -132,9 +133,9 @@ class TerminalPtyBridge
         );
 
         if ($this->config->privateKey !== null) {
-            $key = PublicKeyLoader::load(
+            $key = PublicKeyLoader::loadPrivateKey(
                 $this->config->privateKey,
-                $this->config->passphrase ?? ''
+                $this->config->passphrase
             );
             if (! $ssh->login($this->config->username, $key)) {
                 throw new \RuntimeException('SSH key authentication failed');
@@ -145,25 +146,8 @@ class TerminalPtyBridge
             }
         }
 
-        // Bootstrap the interactive shell channel properly.
-        //
-        // The previous implementation used `enablePTY() + exec('')` which opens
-        // a CHANNEL_EXEC with an empty command. Some SSH servers reject or
-        // half-close an empty exec, leaving the channel in a state that throws
-        // "Please close the channel (2) before trying to open it again" on the
-        // next connection.
-        //
-        // Opening CHANNEL_SHELL explicitly is the semantically-correct path for
-        // an interactive shell session. We use a normal timeout during the
-        // handshake because `setTimeout(0)` in phpseclib3 means "no timeout =
-        // block forever", not "non-blocking" — once the shell is open we switch
-        // to a tiny timeout so reads are effectively non-blocking inside the
-        // ReactPHP event loop.
-        //
-        // See: https://github.com/mwguerra/web-terminal/issues/3
         $ssh->setTimeout(max(5, $this->config->timeout ?? 10));
-        $ssh->write('', SSH2::CHANNEL_SHELL);
-        $ssh->setTimeout(0.01);
+        $ssh->openShell();
         $this->sshShell = $ssh;
         // SSH sessions use pid -1 (sentinel) since there's no local process
         $this->registry->register($this->sessionId, -1, $this->userId);
@@ -219,41 +203,16 @@ class TerminalPtyBridge
      */
     public function useEventDrivenReads(): void
     {
-        $this->sshShell?->setTimeout(0.001);
+        $this->sshReadTimeout = 0.001;
     }
 
     public function read(): string
     {
         if ($this->sshShell !== null) {
-            // The tiny timeout set in startSsh() keeps this non-blocking.
-            // Transport-level failures are handled at the event-loop boundary
-            // (ReactPhpWebSocketServer::tick), not here — this method stays
-            // a simple read of whatever is buffered on the channel.
-            //
-            // A timeout is NOT a transport failure, though, and letting it
-            // escape is what silently killed long-running sessions.
-            //
-            // startSsh() sets a 1ms budget so reads never stall the shared
-            // event loop. phpseclib treats that budget as a hard deadline and
-            // throws TimeoutException ("Timed out waiting for server") whenever
-            // a complete channel packet does not arrive inside it — which is
-            // routine, because the loop wakes us whenever the SOCKET is
-            // readable, and a keepalive or a window adjustment makes it
-            // readable while carrying no channel data. The exception then
-            // reached tick()'s `catch (\Throwable)`, which closes the session.
-            //
-            // Symptom seen in the field: run anything slow (an `acme.sh
-            // --issue` taking minutes) and the terminal stops responding
-            // entirely — the command echo appears and nothing ever comes back,
-            // even for later commands. Reconnecting fixes it, which is what
-            // makes it read like a hang rather than a teardown.
-            //
-            // With a 1ms budget, a timeout means "nothing to read right now",
-            // so it is an empty string, not an error.
             try {
                 // Not `?: ''`: a chunk that is exactly "0" is falsy, and the
                 // echo of a typed zero arrives as exactly that.
-                $output = $this->sshShell->read('');
+                $output = $this->sshShell->readShellPacket($this->sshReadTimeout);
 
                 return is_string($output) ? $output : '';
             } catch (TimeoutException) {
@@ -327,7 +286,7 @@ class TerminalPtyBridge
     public function isRunning(): bool
     {
         if ($this->sshShell !== null) {
-            return $this->sshShell->isConnected();
+            return $this->sshShell->isConnected() && $this->sshShell->isShellOpen();
         }
 
         if ($this->process === null) {
@@ -343,7 +302,7 @@ class TerminalPtyBridge
     {
         if ($this->sshShell !== null) {
             // Short timeout so the event loop can't be stalled by a slow remote.
-            $this->sshShell->setTimeout(0.01);
+            $this->sshShell->setTimeout(1);
             $this->sshShell->disconnect();
             $this->sshShell = null;
             $this->registry->unregister($this->sessionId);

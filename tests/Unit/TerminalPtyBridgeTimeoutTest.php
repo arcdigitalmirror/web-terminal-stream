@@ -1,7 +1,7 @@
 <?php
 
 use MWGuerra\WebTerminalStream\WebSocket\TerminalPtyBridge;
-use phpseclib3\Exception\TimeoutException;
+use phpseclib4\Exception\TimeoutException;
 
 /**
  * A read timeout must NOT kill the session.
@@ -25,7 +25,7 @@ use phpseclib3\Exception\TimeoutException;
 it('returns an empty string when the ssh read times out', function () {
     $shell = new class
     {
-        public function read(string $pattern): string
+        public function readShellPacket(float $seconds): string
         {
             throw new TimeoutException('Timed out waiting for server');
         }
@@ -53,7 +53,7 @@ it('still surfaces a real transport failure', function () {
     // e deixaria o terminal preso para sempre.
     $shell = new class
     {
-        public function read(string $pattern): string
+        public function readShellPacket(float $seconds): string
         {
             throw new RuntimeException('Connection closed by server');
         }

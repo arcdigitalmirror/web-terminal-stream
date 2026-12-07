@@ -83,7 +83,7 @@ One rendering path. Configuration flows Schema component → Livewire props → 
 ### 2. WebSocket / PTY server (`src/WebSocket/`)
 
 - `ReactPhpWebSocketServer` — RFC6455 over a `react/socket` loop (started by `Console\Commands\TerminalServeCommand`, `php artisan terminal-stream:serve`). Validates the encrypted single-use token, `Cache::pull`s + `decrypt`s the connection config (`terminal-stream-pty:{sessionId}`), re-checks `ConnectionPolicy`, enforces the connection caps, streams PTY output on a 10ms tick, reaps exited/over-lifetime sessions, records a reliable disconnect log on socket close, and tears down every bridge on `SIGINT`/`SIGTERM` (`shutdown()`).
-- `TerminalPtyBridge` — one per connection; local `proc_open` PTY or phpseclib3 SSH `CHANNEL_SHELL`. Handles write/read/resize/terminate.
+- `TerminalPtyBridge` — one per connection; local `proc_open` PTY or phpseclib 4 SSH `CHANNEL_SHELL`. Handles write/read/resize/terminate.
 - `PtySessionRegistry` — JSON pid registry at `storage/web-terminal-stream/`, used to kill orphaned PTYs after crashes (`stream.max_session_lifetime`).
 - `Http\Controllers\TerminalWebSocketController` — `POST terminal-stream/ws-token` (route name `web-terminal-stream.ws-token`, web+auth) for custom frontends.
 

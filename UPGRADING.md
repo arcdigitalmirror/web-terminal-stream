@@ -16,7 +16,7 @@ Only **reads** of the old property move:
 
 ```php
 // Before                                  After
-$component->connectionConfig            // $component->connectionConfig()
+$component->connectionConfig            // app(ConnectionVault::class)->get($component->connectionRef)
 $props['connectionConfig']              // app(ConnectionVault::class)->get($props['connectionRef'])
 ```
 

@@ -50,6 +50,21 @@ describe('SSH PTY bridge against the docker sshd container', function () {
         expect(pollPtyOutput($this->bridge, 'wts-pw-1337'))->toContain('wts-pw-1337');
     });
 
+    it('reports a closed shell when the SSH transport survives logout', function () {
+        $ssh = sshTestConfig();
+        $this->bridge = makeSshBridge(ConnectionConfig::sshWithPassword(
+            host: $ssh['host'], username: $ssh['username'], password: $ssh['password'], port: $ssh['port'],
+        ));
+        $this->bridge->start();
+        $this->bridge->write("exit\n");
+        $until = microtime(true) + 3;
+        while ($this->bridge->isRunning() && microtime(true) < $until) {
+            $this->bridge->read();
+        }
+
+        expect($this->bridge->isRunning())->toBeFalse();
+    });
+
     it('authenticates with the committed private key', function () {
         $ssh = sshTestConfig();
         $config = ConnectionConfig::sshWithKey(

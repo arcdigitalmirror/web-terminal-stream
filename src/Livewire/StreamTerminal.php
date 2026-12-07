@@ -303,7 +303,7 @@ class StreamTerminal extends Component
      *
      * @return array<string, mixed>
      */
-    public function connectionConfig(): array
+    protected function connectionConfig(): array
     {
         return app(ConnectionVault::class)->get($this->connectionRef);
     }
